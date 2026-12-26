@@ -90,6 +90,9 @@ ATEは、データ全体で価格が値下げにどのくらい効くかを見�
 | 素朴な回帰（交絡なし） | -1.51 |
 | DML、スクラッチ（ATE） | -2.90（-3.10 〜 -2.70） |
 | DML、DoubleMLパッケージ（ATE） | -2.73（-2.83 〜 -2.64） |
+| **DML、店舗と時間の構造を考慮した改善版（ATE）** | **-2.48（-2.74 〜 -2.23）** |
+
+改善版は[6章](#6-改善店舗と時間の構造を考慮する)で説明する。この章のほかの結果は、最初の版のもの。
 
 素朴な回帰では、価格の効果が実際よりかなり小さく見える。2つのDMLの結果が少し違うのは、店舗の変数をモデルに入れる方法（カテゴリ変数かダミー変数か）が違うため。
 
@@ -164,11 +167,45 @@ EBMとスプラインは同じ右上がりの傾向を示す。スプライン�
 - 店舗の特徴は83通り（店舗ごとに1つ）しか値がないので、EBMを使用した場合、そのShapeはぶれやすい
 
 
-## 6. doubleml-pipelineとの比較
+## 6. 改善：店舗と時間の構造を考慮する
+
+最初の版には弱点が3つあり、[`src/dml_orange_juice_v2.ipynb`](src/dml_orange_juice_v2.ipynb) で直した。
+
+| 弱点 | 直し方 |
+|---|---|
+| 残差：同じ店の行は似ているのに、行をランダムに分けていた | 店舗×ブランドの平均を引き、同じ店は必ず同じfoldに入れる |
+| EBM：学習に使った店舗を予測していた（in-sample） | その店舗を学習に使っていないEBMで予測する（out-of-fold） |
+| EBMの帯：内部のバギングだけから出していた | 店舗を200回引き直し、残差の推定からすべてやり直す |
+
+**店舗ごとに分けるだけでは足りない。** モデルが見たことのない店では、その店のふだんの価格水準を予想できず、水準が残差に残って推定がずれる（-1.94）。先に店舗×ブランドの平均を引けば、これを取り除ける。
+
+正解の弾力性がわかる模擬データで確かめると、どちらの正解でも改善版のずれが最も小さい。
+
+![模擬データでの、方法ごとのずれ](images/v2_simulation.png)
+
+**変わったこと**
+
+- **ATE**：-2.90 から -2.48 になった
+- **EBMの精度**：弾力性を一定とした場合と比べた誤差の減少は、in-sampleの1.75%に対し、知らない店舗では0.45%。順位は当たるが、差は大げさに出る（較正の傾き0.68）
+- **EBMの帯**：内部の帯の約3倍の広さ
+- **今もはっきり言えること**：チラシのある週は価格に敏感（差 -1.09、95%区間 -1.39 〜 -0.79）。Tropicana Premiumは64ozのほうが96ozより敏感（差 -1.59、-1.92 〜 -1.26）
+- **はっきり言えなくなったこと**：他の条件をそろえると、働く女性の割合と所得による差は、区間が0を含む
+
+![EBMのShapeと、内部の帯・ブートストラップの帯](images/v2_shape_bands.png)
+
+**残っている不確かさ**
+
+- 模擬データは、店舗・週・販促の影響を足し算で作っているので、平均を引く方法に有利。改善版が常に最良という証明ではない
+- 模擬データでは0.15〜0.2のずれが残り、標準誤差と同じくらいの大きさ。本当の不確かさは区間より少し広い
+- MLを使わない固定効果の回帰では、同じデータで -2.03 になる
+
+## 7. doubleml-pipelineとの比較
 
 同じデータを、GoogleのAPAC Marketing Effectivenessチームによる [doubleml-pipeline](https://github.com/google/doubleml-pipeline) にて分析。予想モデルの選択、推定の繰り返し、信頼区間、CATE、感度分析までを1回の実行で行う。
 
-| | 自分の実装 | doubleml-pipeline |
+自分の実装の数字は最初の版のもの。改善版のATE（-2.48）は、パイプラインの値により近い。
+
+| | 自分の実装（最初の版） | doubleml-pipeline |
 |---|---|---|
 | ATE（95%信頼区間） | -2.90（-3.10 〜 -2.70） | -2.58（-2.90 〜 -2.26） |
 | 予想モデル | LightGBMに固定 | 自動選択（両方XGBoost） |
@@ -191,6 +228,14 @@ EBMとスプラインは同じ右上がりの傾向を示す。スプライン�
 pip install numpy pandas matplotlib scikit-learn lightgbm interpret doubleml rdata patsy
 ```
 Open `src/dml_orange_juice.ipynb` and run all cells. The data is downloaded from the CRAN mirror on GitHub when you run the notebook. DoubleML splits the data at random, so set `np.random.seed(0)` before `model.fit()` to get the same numbers.
+
+改善版は `src/dml_orange_juice_v2.ipynb` を開いて実行する。`results/` に保存した結果を読み込む。計算し直す場合は、`src/` で次を実行する。
+
+```
+python bootstrap_stores.py 200   # 4コアで約30分。先に results/bootstrap_draws.csv を消す
+python simulate_splits.py        # 4コアで約4分
+```
+
 To run doubleml-pipeline, install `doubleml-pipeline` and `flaml[automl]`, then run the cell in `src/pipeline_cell.py`.
 ```
 

@@ -77,6 +77,9 @@ I use the EBM to find which conditions matter, and the spline or GATE from Doubl
 | Simple regression (no confounders) | -1.51 |
 | DML, my implementation (ATE) | -2.90 (-3.10 to -2.70) |
 | DML, DoubleML package (ATE) | -2.73 (-2.83 to -2.64) |
+| **DML, revised for store and time structure (ATE)** | **-2.48 (-2.74 to -2.23)** |
+
+The revised estimate is explained in [section 6](#6-revision-store-and-time-structure). The other results in this section come from the first version.
 
 The simple regression makes price look much less important than it is. The two DML results differ a little because the store variable enters the models in different ways (category vs dummy columns).
 
@@ -147,11 +150,45 @@ Price cuts work much better in weeks when the product is in the flyer (18% of ro
 - DML only removes the confounders that are in X. If stores set prices based on demand they expected but we cannot see, the estimate is still biased.
 - Store features have only 83 distinct values (one per store), so their shapes can be noisy.
 
-## 6. Comparison with doubleml-pipeline
+## 6. Revision: store and time structure
+
+The first version had three weak points. I fixed them in [`src/dml_orange_juice_v2.ipynb`](src/dml_orange_juice_v2.ipynb).
+
+| Weak point | Fix |
+|---|---|
+| Residuals: rows were split at random, but rows from the same store are alike | Subtract the store × brand average, then keep each store in one fold |
+| EBM: it predicted the same stores it was trained on (in-sample) | Predict each store with an EBM that never saw it (out-of-fold) |
+| EBM bands: they came from internal bagging only | Resample whole stores 200 times and redo everything, from the residuals on |
+
+**Splitting by store is not enough on its own.** A model that never saw a store cannot predict its usual price level, so that level stays in the residuals and biases the result (-1.94). Subtracting the store × brand average first removes it.
+
+I checked this on simulated sales where the true elasticity is known. The new design has the smallest bias in both cases.
+
+![Bias of each design in the simulation](images/v2_simulation.png)
+
+**What changed**
+
+- **ATE:** -2.90 became -2.48.
+- **EBM accuracy:** on unseen stores, the gain over a single constant elasticity is 0.45%, not the 1.75% seen in-sample. The ranking still holds, but the EBM overstates the differences (calibration slope 0.68).
+- **EBM bands:** about 3 times wider than the internal ones.
+- **Still clear:** demand is more sensitive to price in flyer weeks (difference -1.09, 95% CI -1.39 to -0.79), and for 64 oz than for 96 oz Tropicana Premium (-1.59, -1.92 to -1.26).
+- **No longer clear:** with the other conditions held fixed, the differences by share of working women and by income have intervals that include zero.
+
+![EBM shapes with internal and bootstrap bands](images/v2_shape_bands.png)
+
+**What is still uncertain**
+
+- The simulated data adds up store, week and promotion effects, which favors subtracting averages. It does not prove that the new design is always best.
+- A bias of 0.15 to 0.2 remains in the simulation, about the size of the standard error, so the real uncertainty is somewhat wider than the interval.
+- A fixed-effects regression without ML gives -2.03 on the same data.
+
+## 7. Comparison with doubleml-pipeline
 
 I also ran the same data through [doubleml-pipeline](https://github.com/google/doubleml-pipeline) by Google's APAC Marketing Effectiveness team. It wraps DoubleML with AutoML and runs the whole process with one call: it picks the learners, repeats the estimation, builds confidence bands, fits the CATE, and runs a sensitivity analysis.
 
-| | My implementation | doubleml-pipeline |
+These are the numbers from my first version. The revised ATE (-2.48) is closer to the pipeline's.
+
+| | My implementation (first version) | doubleml-pipeline |
 |---|---|---|
 | ATE (95% CI) | -2.90 (-3.10 to -2.70) | -2.58 (-2.90 to -2.26) |
 | Learners | LightGBM, fixed | chosen automatically (XGBoost for both) |
@@ -161,7 +198,7 @@ I also ran the same data through [doubleml-pipeline](https://github.com/google/d
 | Share of working women | upward trend | upward trend |
 | Store income | weak | not significant |
 
-The direction of every result is the same. The pipeline gives a slightly smaller ATE and a wider interval, because it clusters by both store and month, and keeps the same store and month apart in cross-fitting. I had not thought about the month dimension.
+The direction of every result is the same. The pipeline gives a slightly smaller ATE and a wider interval, because it clusters by both store and month, and keeps the same store and month apart in cross-fitting. I had not thought about this in the first version, and it led to the revision in section 6.
 
 What I found useful:
 
@@ -176,4 +213,12 @@ pip install numpy pandas matplotlib scikit-learn lightgbm interpret doubleml rda
 ```
 
 Open `src/dml_orange_juice.ipynb` and run all cells. The data is downloaded from the CRAN mirror on GitHub when you run the notebook. DoubleML splits the data at random, so set `np.random.seed(0)` before `model.fit()` to get the same numbers.
+
+For the revision, open `src/dml_orange_juice_v2.ipynb`. It reads the saved results in `results/`. To compute them again, run these in `src/`:
+
+```
+python bootstrap_stores.py 200   # about 30 minutes on 4 cores; delete results/bootstrap_draws.csv first
+python simulate_splits.py        # about 4 minutes on 4 cores
+```
+
 To run doubleml-pipeline, install `doubleml-pipeline` and `flaml[automl]`, then run the cell in `src/pipeline_cell.py`.

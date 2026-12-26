@@ -1,0 +1,25 @@
+truth,rep,design,estimate,bias
+-2.5,0,random rows (original),-3.2541,-0.7541
+-2.5,0,week blocks,-2.8682,-0.3682
+-2.5,0,stores held out,-2.1781,0.3219
+-2.5,0,demean + stores held out (new),-2.6913,-0.1913
+-2.5,1,random rows (original),-3.3044,-0.8044
+-2.5,1,week blocks,-2.8789,-0.3789
+-2.5,1,stores held out,-2.2886,0.2114
+-2.5,1,demean + stores held out (new),-2.7569,-0.2569
+-2.5,2,random rows (original),-3.2969,-0.7969
+-2.5,2,week blocks,-2.8831,-0.3831
+-2.5,2,stores held out,-2.2553,0.2447
+-2.5,2,demean + stores held out (new),-2.6831,-0.1831
+-3.5,0,random rows (original),-3.9207,-0.4207
+-3.5,0,week blocks,-2.9606,0.5394
+-3.5,0,stores held out,-2.6369,0.8631
+-3.5,0,demean + stores held out (new),-3.3631,0.1369
+-3.5,1,random rows (original),-4.0001,-0.5001
+-3.5,1,week blocks,-2.9702,0.5298
+-3.5,1,stores held out,-2.6988,0.8012
+-3.5,1,demean + stores held out (new),-3.3842,0.1158
+-3.5,2,random rows (original),-3.9884,-0.4884
+-3.5,2,week blocks,-2.982,0.518
+-3.5,2,stores held out,-2.701,0.799
+-3.5,2,demean + stores held out (new),-3.3086,0.1914
